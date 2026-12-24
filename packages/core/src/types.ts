@@ -51,14 +51,21 @@ export type PipelineInput = PipelineEvent & {
   variables?: Record<string, string>
   inputs?: Record<string, string | number | boolean>
   changedFiles?: string[]
+  /** Optional diffs keyed by the exact expanded changes:compare_to ref. */
+  changedFilesByRef?: Record<string, string[]>
   existingFiles?: string[]
 }
+
+export type ChangesCondition =
+  | string[]
+  | { paths: string[]; compare_to: string }
+  | { regexp: string; compare_to?: string }
 
 export interface Decision {
   reason: 'default' | 'default-ref-filter' | 'matched' | 'no-match' | 'never' | 'only' | 'except'
   /** One-based position in the expanded rules list. */
   matchedRule?: number
-  conditions?: { if?: string; changes?: string[]; exists?: string[] }
+  conditions?: { if?: string; changes?: ChangesCondition; exists?: string[] }
 }
 export interface Job {
   name: string

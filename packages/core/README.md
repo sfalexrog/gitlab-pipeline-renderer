@@ -45,6 +45,33 @@ await renderPipeline({
 
 For external pull requests, use `source: 'external_pull_request_event'` and `externalPullRequest` with the same branch pair. Provide repository-relative paths without a leading slash. An omitted file list produces a diagnostic if that clause is evaluated. An empty list means no paths match. The caller computes diffs. Provide any additional project or predefined variables in `variables`. These take precedence over YAML values. `inputs` supplies scalar values to input expressions in conditions.
 
+### Changes by path or regular expression
+
+Use exactly one of `paths` or `regexp` in a `changes` mapping. Either accepts an optional `compare_to`. The short list form still works for globs. For example, this rule matches when at least one changed Markdown file is outside the documentation directory.
+
+```yaml
+check-markdown:
+  script: check-markdown
+  variables:
+    DOCS_DIR: docs
+  rules:
+    - changes:
+        compare_to: 'refs/heads/$CI_DEFAULT_BRANCH'
+        regexp: '\A(?!$DOCS_DIR/).*\.md\z'
+```
+
+```ts
+await renderPipeline({
+  yaml, source: 'push', branch: 'feature/api', defaultBranch: 'main',
+  changedFiles: ['docs/index.md'],
+  changedFilesByRef: { 'refs/heads/main': ['README.md'] },
+})
+```
+
+The renderer expands `$NAME`, `${NAME}` and `%NAME%` in the comparison ref, globs and regex, including nested variable values. Unknown references remain literal. The expanded ref selects an exact key in `changedFilesByRef`. Missing keys and rules without `compare_to` use `changedFiles`. An explicit empty array overrides the fallback. The renderer does not look up commits or compute a Git diff.
+
+GitLab’s [changes matcher](https://gitlab.com/gitlab-org/gitlab/-/blob/d0187d3a45791e1e0f85670a375b1ef54250ad9e/lib/gitlab/ci/build/rules/rule/clause/changes.rb) uses Ruby regular expressions, including lookahead. Write the pattern without slash delimiters. The [regexp guard](https://gitlab.com/gitlab-org/gitlab/-/blob/d0187d3a45791e1e0f85670a375b1ef54250ad9e/lib/gitlab/ci/build/rules/rule/clause/regexp_matcher.rb) limits patterns to 255 characters after expansion. The raw pattern must also be valid and within the limit. The `if` expression operators still use RE2.
+
 ### Result
 
 - `status` is `created`, `filtered` (workflow), `empty` (no usable pipeline), or `error` (see `errors`). Runtime asset loading failures reject the promise.
@@ -77,7 +104,7 @@ The renderer flattens nested job and workflow rules in order after inheritance, 
 
 The build embeds GitLab’s [expression lexer](https://gitlab.com/gitlab-org/gitlab/-/tree/d0187d3a45791e1e0f85670a375b1ef54250ad9e/gems/gitlab-ci-config), parser, statement, first-match rules evaluator and DAG checker from the pinned source. TypeScript supplies event variables, job expansion, rule effects, stage ordering and needs resolution. A small Ruby adapter supplies missing helper methods and file predicates. `Gitlab::UntrustedRegexp` delegates compilation and matching to Google RE2 via the JavaScript Wasm bindings. Unsupported RE2 literal syntax produces an error.
 
-The preview supports local extends, YAML anchors, workflow and job rules, simple legacy ref lists, local path globs, numeric parallelism, basic matrices, optional needs and rule-level needs. It implements a subset of GitLab. It does not perform full schema validation, recursive variable expansion, repository access, include resolution, arbitrary input interpolation, matrix-specific needs, cross-project dependencies, downstream pipeline expansion or access and policy checks. Use GitLab to validate production decisions.
+The preview supports local extends, YAML anchors, workflow and job rules, simple legacy ref lists, local path globs, numeric parallelism, basic matrices, optional needs and rule-level needs. It implements a subset of GitLab. It does not perform full schema validation, general variable expansion outside changes clauses, repository access, include resolution, arbitrary input interpolation, matrix-specific needs, cross-project dependencies, downstream pipeline expansion or access and policy checks. Use GitLab to validate production decisions.
 
 ## Build from the repository root
 

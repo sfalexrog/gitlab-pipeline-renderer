@@ -1,6 +1,6 @@
 import { eventVariables, jobs, instances, list, mapping, variables, type MapValue } from './config.js'
 import type { Runtime } from './runtime.js'
-import type { Decision, Job, PipelineInput, PipelineResult } from './types.js'
+import type { ChangesCondition, Decision, Job, PipelineInput, PipelineResult } from './types.js'
 
 const timing = new Set(['always', 'never', 'manual', 'delayed', 'on_success', 'on_failure'])
 const ruleKeys = new Set([
@@ -15,6 +15,24 @@ const ruleKeys = new Set([
   'interruptible',
   'auto_cancel',
 ])
+function changesCondition(value: unknown): ChangesCondition {
+  const obj = Array.isArray(value) ? { paths: value } : mapping(value, 'rules:changes')
+  if (Object.keys(obj).some((k) => !['paths', 'regexp', 'compare_to'].includes(k)))
+    throw new Error('Unsupported rules:changes key')
+  if ('paths' in obj === 'regexp' in obj)
+    throw new Error('rules:changes must use exactly one of paths or regexp')
+  const base = obj.compare_to
+  if (base !== undefined && typeof base !== 'string')
+    throw new Error('rules:changes:compare_to must be a string')
+  if ('regexp' in obj) {
+    if (typeof obj.regexp !== 'string') throw new Error('rules:changes:regexp must be a string')
+    return base === undefined ? { regexp: obj.regexp } : { regexp: obj.regexp, compare_to: base }
+  }
+  const paths = list(obj.paths, 'rules:changes:paths')
+  if (paths.length > 50) throw new Error('rules:changes supports at most 50 paths')
+  return base === undefined ? paths : { paths, compare_to: base }
+}
+
 function rule(value: unknown) {
   const spec = mapping(value, 'rule')
   const conditions: NonNullable<Decision['conditions']> = {}
@@ -25,16 +43,12 @@ function rule(value: unknown) {
     if (typeof spec.if !== 'string') throw new Error('Expected a string for rules:if')
     conditions.if = spec.if
   }
-  for (const key of ['changes', 'exists'] as const) {
-    if (!(key in spec)) continue
-    let paths = spec[key]
-    if (!Array.isArray(paths)) {
-      const obj = mapping(paths, key)
-      if (Object.keys(obj).some((k) => k !== 'paths'))
-        throw new Error(`Only local paths supported for rules:${key}`)
-      paths = obj.paths
-    }
-    conditions[key] = list(paths, key)
+  if ('changes' in spec) conditions.changes = changesCondition(spec.changes)
+  if ('exists' in spec) {
+    const obj = Array.isArray(spec.exists) ? { paths: spec.exists } : mapping(spec.exists, 'exists')
+    if (Object.keys(obj).some((k) => k !== 'paths'))
+      throw new Error('Only local paths supported for rules:exists')
+    conditions.exists = list(obj.paths, 'exists')
   }
   if (!Object.keys(conditions).length && !('when' in spec))
     throw new Error('Rule needs a condition or when')
@@ -106,7 +120,7 @@ function select(
     defaultWhen,
     variables: vars,
     inputs: input.inputs,
-    files: { changes: input.changedFiles, exists: input.existingFiles },
+    files: { changes: input.changedFiles, byRef: input.changedFilesByRef, exists: input.existingFiles },
     rules: rules.map(({ conditions, spec }) => ({ ...conditions, when: spec.when })),
   })
   const { matchedRule, when } = result

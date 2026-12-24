@@ -20,8 +20,12 @@ const sources = [
     'pipeline/expression/statement',
     'build/rules',
     'build/rules/rule',
+    'build/rules/rule/clause',
+    'build/rules/rule/clause/regexp_matcher',
+    'build/rules/rule/clause/changes',
     'yaml_processor/dag',
   ].map((name) => ci + '/' + name),
+  'src/changes.rb',
   'src/bridge.rb',
 ]
 const ruby = (

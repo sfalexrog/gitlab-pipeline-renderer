@@ -70,3 +70,22 @@ module Gitlab
     end
   end
 end
+
+# Dependencies of GitLab's guarded changes regexp compiler and matcher.
+class Integer
+  def megabyte = self * 1024 * 1024
+end
+
+module Gitlab
+  module Metrics
+    module System
+      def self.monotonic_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+  end
+
+  # Keep rule diagnostics in the result, without logging user patterns.
+  module AppJsonLogger
+    def self.info(*) = nil
+    def self.warn(*) = nil
+  end
+end

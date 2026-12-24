@@ -1,11 +1,12 @@
 # GitLab's Rule expects a clause factory. Supply repository facts from the
 # caller instead of querying Rails models. Keep rule selection in GitLab.
 class Gitlab::Ci::Build::Rules::Rule::Clause
-  ParseError = Class.new(StandardError)
   FLAGS = File::FNM_PATHNAME | File::FNM_DOTMATCH | File::FNM_EXTGLOB
 
   def self.fabricate(type, value)
-    new(type, value) if [:if, :changes, :exists].include?(type)
+    return Preview::Changes.new(value) if type == :changes
+
+    new(type, value) if [:if, :exists].include?(type)
   end
 
   def initialize(type, value)
