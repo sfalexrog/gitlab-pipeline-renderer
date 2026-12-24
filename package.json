@@ -1,0 +1,20 @@
+{
+  "name": "gitlab-ci-yaml-merger",
+  "version": "0.0.1",
+  "description": "A collection of packages to preview Gitlab CI pipelines",
+  "license": "ISC",
+  "author": "",
+  "type": "module",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "test"
+  },
+  "scripts": {
+    "build": "npm run build -w packages/core",
+    "test": "npm test -w packages/core"
+  },
+  "workspaces": [
+    "packages/core"
+  ]
+}
