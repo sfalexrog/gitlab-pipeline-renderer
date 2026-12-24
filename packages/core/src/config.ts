@@ -11,6 +11,75 @@ export function list(value: unknown, name: string): string[] {
     throw new Error(`${name} must be a list of strings`)
   return value
 }
+
+// ComposableArray descends through arrays only. Each mapping starts a new
+// validation context (e.g. cache.paths is flat even when cache is nested).
+export function entries(value: unknown, name: string, maxDepth = Infinity): unknown[] {
+  if (!Array.isArray(value)) throw new Error(`${name} must be an array`)
+  const result: unknown[] = []
+  function visit(items: unknown[], depth: number) {
+    if (depth > maxDepth) throw new Error(`${name} exceeds ${maxDepth} levels of nesting`)
+    for (const item of items) {
+      if (Array.isArray(item)) visit(item, depth + 1)
+      else result.push(item)
+    }
+  }
+  visit(value, 1)
+  return result
+}
+
+function commands(value: unknown, name: string) {
+  if (value == null || typeof value === 'string') return
+  list(entries(value, name, 10), name)
+}
+
+function validateImageLists(image: MapValue, name: string) {
+  if (image.entrypoint != null) list(image.entrypoint, `${name}.entrypoint`)
+  if (image.ports != null) {
+    for (const port of entries(image.ports, `${name}.ports`)) {
+      if (!Number.isInteger(port)) mapping(port, `${name}.ports`)
+    }
+  }
+}
+
+// Runner settings are checked here but aren't part of the returned graph.
+export function validateConfigLists(config: MapValue, scope: 'root' | 'default' | 'job') {
+  if (scope === 'job') {
+    commands(config.script, 'script')
+    // Child pipelines aren't loaded. GitLab composes the include list, but
+    // Entry::Include validates the original rules as an array of mappings.
+    if (obj(config.trigger) && Array.isArray(config.trigger.include)) {
+      for (const item of entries(config.trigger.include, 'trigger.include')) {
+        if (typeof item === 'string') continue
+        const rules = mapping(item, 'trigger.include').rules
+        if (rules == null) continue
+        if (!Array.isArray(rules)) throw new Error('trigger.include.rules must be an array')
+        for (const rule of rules) mapping(rule, 'trigger.include.rules')
+      }
+    }
+  }
+  if (scope !== 'root' && obj(config.hooks))
+    commands(config.hooks.pre_get_sources_script, 'hooks.pre_get_sources_script')
+  commands(config.before_script, 'before_script')
+  commands(config.after_script, 'after_script')
+  if (config.cache != null) {
+    const caches = obj(config.cache) ? [config.cache] : entries(config.cache, 'cache')
+    for (const cache of caches) {
+      const paths = mapping(cache, 'cache').paths
+      if (paths != null) list(paths, 'cache.paths')
+    }
+  }
+  if (obj(config.image)) validateImageLists(config.image, 'image')
+  if (config.services != null) {
+    for (const item of entries(config.services, 'services')) {
+      if (item == null || typeof item === 'string') continue
+      const service = mapping(item, 'services')
+      validateImageLists(service, 'services')
+      commands(service.command, 'services.command')
+    }
+  }
+}
+
 export function variables(value: unknown): Record<string, string> {
   return Object.fromEntries(
     Object.entries(mapping(value ?? {}, 'variables')).map(([key, item]) => {

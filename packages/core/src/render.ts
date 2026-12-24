@@ -1,4 +1,14 @@
-import { eventVariables, jobs, instances, list, mapping, variables, type MapValue } from './config.js'
+import {
+  entries,
+  validateConfigLists,
+  eventVariables,
+  jobs,
+  instances,
+  list,
+  mapping,
+  variables,
+  type MapValue,
+} from './config.js'
 import type { Runtime } from './runtime.js'
 import type { ChangesCondition, Decision, Job, PipelineInput, PipelineResult } from './types.js'
 
@@ -110,9 +120,7 @@ function select(
     return { decision: { reason }, when: 'never', attributes: {} }
   }
   if (config.only || config.except) throw new Error('Cannot combine rules with only/except')
-  // Gitlab::Ci::Config::Entry::Rules#value flattens nested !reference
-  // expansions. Only descend through arrays, never into a rule's attributes.
-  const flat = Array.isArray(config.rules) ? config.rules.flat(Infinity) : []
+  const flat = entries(config.rules, 'rules', workflow ? Infinity : 10)
   if (!flat.length) throw new Error('Expected a non-empty rules array')
   const rules = flat.map(rule)
   const result = call<{ matchedRule: number | null; when: string }>({
@@ -152,10 +160,8 @@ function resolveNeeds(
   for (const job of result.jobs) {
     const raw = needs.get(job)
     if (raw === undefined) continue
-    if (!Array.isArray(raw)) throw new Error(`${job.name}: expected needs array`)
     const targets = new Set<string>()
-    // GitLab's ComposableArray#compose! flattens reference expansions before building each Need.
-    for (const item of raw.flat(Infinity)) {
+    for (const item of entries(raw, `${job.name}: needs`)) {
       const need = typeof item === 'string' ? { job: item } : mapping(item, 'needs')
       if (
         typeof need.job !== 'string' ||
@@ -198,7 +204,9 @@ export function render(call: Runtime, input: PipelineInput): PipelineResult {
     if (workflow.when === 'never') return { ...result, status: 'filtered' }
     const defaults = { ...root, ...variables(workflow.attributes.variables) }
     location = 'config'
-    const stages = list(config.stages ?? ['build', 'test', 'deploy'], 'stages')
+    validateConfigLists(config, 'root')
+    if (config.default != null) validateConfigLists(mapping(config.default, 'default'), 'default')
+    const stages = list(entries(config.stages ?? ['build', 'test', 'deploy'], 'stages', 10), 'stages')
     const order = [...new Set(['.pre', ...stages.filter((s) => s !== '.pre' && s !== '.post'), '.post'])]
     const groups = new Map<string, string[]>()
     const needs = new Map<Job, unknown>()
@@ -211,12 +219,15 @@ export function render(call: Runtime, input: PipelineInput): PipelineResult {
       if (!order.includes(stage)) throw new Error(`Unknown stage ${stage}`)
       if (!('script' in job || 'trigger' in job || 'run' in job))
         throw new Error('Missing script, trigger or run')
+      validateConfigLists(job, 'job')
       const expanded = instances(name, job.parallel)
       groups.set(
         name,
         expanded.map((item) => item.name),
       )
-      const inherit = mapping(job.inherit ?? {}, 'inherit').variables
+      const setting = mapping(job.inherit ?? {}, 'inherit').variables
+      const inherit =
+        setting == null || typeof setting === 'boolean' ? setting : list(setting, 'inherit.variables')
       const inherited =
         inherit === false
           ? {}

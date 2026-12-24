@@ -283,3 +283,77 @@ test('normalizing nested lists still rejects malformed rule values', async () =>
     assert.match(result.errors[0], /^invalid: /)
   }
 })
+
+function nested(value, depth) {
+  for (let i = 0; i < depth; i++) value = [value]
+  return value
+}
+
+test('nested stages preserve order for job sorting and needs validation', async () => {
+  const result = await render(`
+stages: [[prepare, [[], compile]], [[verify]], publish]
+release: {stage: publish, script: release, needs: [[check]]}
+check: {stage: verify, script: check, needs: [build]}
+build: {stage: compile, script: build}
+setup: {stage: prepare, script: setup}
+`)
+  assert.deepEqual(result.errors, [])
+  assert.deepEqual(result.stages, ['prepare', 'compile', 'verify', 'publish'])
+  assert.deepEqual(
+    result.jobs.map((j) => j.name),
+    ['setup', 'build', 'check', 'release'],
+  )
+  assert.deepEqual(result.jobs.at(-1).needs, ['check'])
+})
+
+test('only stages, commands and job rules have the ten-level nesting limit', async () => {
+  const result = await render({
+    stages: nested('test', 10),
+    workflow: { rules: nested({ when: 'always' }, 11) },
+    script: { script: nested('echo ok', 10), rules: nested({ when: 'always' }, 10) },
+    hooks: { ...job, needs: nested('script', 11) },
+  })
+  assert.deepEqual(result.errors, [])
+  assert.deepEqual(result.jobs[1].needs, ['script'])
+  for (const config of [
+    { stages: nested('test', 11), check: job },
+    { check: { ...job, rules: nested({ when: 'always' }, 11) } },
+    { check: { script: nested('echo ok', 11) } },
+    { before_script: nested('setup', 11), check: job },
+    { default: { after_script: nested('cleanup', 11) }, check: job },
+    { check: { ...job, hooks: { pre_get_sources_script: nested('setup', 11) } } },
+    { check: { ...job, services: [[{ name: 'db', command: nested('start', 11) }]] } },
+  ]) {
+    assert.match((await render(config)).errors[0], /10 levels/)
+  }
+})
+
+test('runner lists compose after inheritance, stopping at mapping boundaries', async () => {
+  const result = await render({
+    default: { hooks: { pre_get_sources_script: [['setup']] }, cache: [[{ paths: ['build'] }]] },
+    '.base': {
+      script: [['echo ok']],
+      services: [['db', [{ name: 'api', alias: 'app', command: [['start']], ports: [[8080]] }]]],
+    },
+    check: { extends: '.base', after_script: [['cleanup']] },
+  })
+  assert.deepEqual(result.errors, [])
+  for (const invalid of [
+    { cache: [[{ paths: [['build']] }]] },
+    { services: [[{ name: 'api', entrypoint: [['start']] }]] },
+    { services: [[{ name: 'api', ports: [['invalid']] }]] },
+    { script: [[{ invalid: true }]] },
+    { inherit: { variables: [['NAME']] } },
+    { parallel: { matrix: [[{ OS: ['linux'] }]] } },
+    { rules: [[{ changes: [['src/**']] }]] },
+  ]) {
+    assert.match((await render({ check: { ...job, ...invalid } })).errors[0], /^check: /)
+  }
+})
+
+test('child includes compose without resolving files or flattening include rules', async () => {
+  const child = (rules) => ({ child: { trigger: { include: [[{ local: 'child.yml', rules }]] } } })
+  const rule = { if: '$CI_COMMIT_BRANCH' }
+  assert.equal((await render(child([rule]))).status, 'created')
+  assert.match((await render(child([[rule]]))).errors[0], /^child: trigger.include.rules/)
+})

@@ -4,6 +4,7 @@ A useful preview has two outputs. **Merged YAML** explains which definitions won
 
 - [YAML expansion and line origins](merging.md) traces the merge and proposes a source map.
 - [Pipeline creation and simulation](pipelines.md) traces job selection, dependencies and the limits of CI Lint.
+- [Nested arrays in merged YAML](flattening.md) lists the GitLab entries that flatten arrays and the limits enforced in core.
 - [TypeScript core package](../packages/core/README.md) includes the local renderer, event examples and packaging instructions.
 - [Runtime and interface](runtime.md) explains Ruby versions, dry runs, decision traces and the WebAssembly smoke test.
 - [Vendored pipeline source and specs](vendoring.md) covers the pinned snapshot, refresh script and local graph tests.
