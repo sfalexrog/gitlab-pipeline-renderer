@@ -96,9 +96,10 @@ const result = preview({ yaml, source: 'push', branch: 'main' })
 
 A VS Code extension can also read the packaged asset with its filesystem API and compile the bytes. Test the host's content security policy before deployment. The Emscripten bindings in re2-wasm use dynamic function construction, which some web extension hosts disallow.
 
-## Nested rules in merged YAML
+## Nested rules and needs in merged YAML
 
-The renderer flattens nested job and workflow rules in order after inheritance, following [GitLab’s Rules#value](https://gitlab.com/gitlab-org/gitlab/-/blob/d0187d3a45791e1e0f85670a375b1ef54250ad9e/lib/gitlab/ci/config/entry/rules.rb#L15-17) and its [nested rule specs](https://gitlab.com/gitlab-org/gitlab/-/blob/d0187d3a45791e1e0f85670a375b1ef54250ad9e/spec/lib/gitlab/ci/config/entry/rules_spec.rb#L109-138). A resolved reference can therefore contribute several consecutive rule numbers. Arrays within individual rule attributes stay intact. Resolve raw `!reference` tags before supplying the document.
+The renderer flattens nested job and workflow rules in order after inheritance, following [GitLab’s Rules#value](https://gitlab.com/gitlab-org/gitlab/-/blob/d0187d3a45791e1e0f85670a375b1ef54250ad9e/lib/gitlab/ci/config/entry/rules.rb#L15-17) and its [nested rule specs](https://gitlab.com/gitlab-org/gitlab/-/blob/d0187d3a45791e1e0f85670a375b1ef54250ad9e/spec/lib/gitlab/ci/config/entry/rules_spec.rb#L109-138). A resolved reference can therefore contribute several consecutive rule numbers. Arrays within individual rule attributes stay intact.
+The renderer also flattens the effective `needs` list after applying any `rules:needs` override, following [GitLab’s ComposableArray#compose!](https://gitlab.com/gitlab-org/gitlab/-/blob/d0187d3a45791e1e0f85670a375b1ef54250ad9e/lib/gitlab/config/entry/composable_array.rb#L18-28). For example, `needs: [[compile], [lint]]` becomes `needs: [compile, lint]`. Resolve raw `!reference` tags before supplying the document.
 
 ## Fidelity and scope
 

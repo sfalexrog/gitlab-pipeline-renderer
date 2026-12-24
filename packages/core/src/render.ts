@@ -154,7 +154,8 @@ function resolveNeeds(
     if (raw === undefined) continue
     if (!Array.isArray(raw)) throw new Error(`${job.name}: expected needs array`)
     const targets = new Set<string>()
-    for (const item of raw) {
+    // GitLab's ComposableArray#compose! flattens reference expansions before building each Need.
+    for (const item of raw.flat(Infinity)) {
       const need = typeof item === 'string' ? { job: item } : mapping(item, 'needs')
       if (
         typeof need.job !== 'string' ||

@@ -185,6 +185,44 @@ test('local needs expand parallel jobs and preserve stage ordering', async () =>
   assert.equal(p.jobs[0].needs, undefined)
 })
 
+test('nested needs from merged references work in inherited jobs and rule overrides', async () => {
+  const yaml = `
+compile:
+  stage: build
+  script: make
+  parallel: 2
+lint:
+  script: lint
+.base:
+  needs:
+    - - compile
+      - - { job: missing, optional: true }
+    - lint
+release:
+  extends: .base
+  stage: deploy
+  script: publish
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      needs: [[[{ job: lint, artifacts: false }]]]
+    - when: on_success
+`
+  const push = await render(yaml, branch)
+  assert.deepEqual(push.errors, [])
+  assert.deepEqual(push.jobs.at(-1).needs, ['compile 1/2', 'compile 2/2', 'lint'])
+  const release = await render(yaml, tag)
+  assert.deepEqual(release.errors, [])
+  assert.deepEqual(release.jobs.at(-1).needs, ['lint'])
+})
+
+test('nested empty needs are explicit and nested required dependencies are validated', async () => {
+  const result = await render({ a: job, b: { ...job, needs: [[[]]] } })
+  assert.equal(result.jobs[0].needs, undefined)
+  assert.deepEqual(result.jobs[1].needs, [])
+  const invalid = await render({ a: { ...job, needs: [[['missing']]] } })
+  assert.match(invalid.errors[0], /a needs missing job missing/)
+})
+
 test('untrusted YAML is data, and repeated calls do not leak variables', async () => {
   const config = { job: { script: 'exit 2', rules: [{ if: '$FLAG == "1"' }] } }
   assert.equal((await render(config, { ...branch, variables: { FLAG: '1' } })).status, 'created')
