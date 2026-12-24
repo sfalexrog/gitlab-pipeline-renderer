@@ -191,3 +191,57 @@ test('untrusted YAML is data, and repeated calls do not leak variables', async (
   assert.equal((await render(config)).status, 'empty')
   assert.equal((await render('job: !ruby/object:Kernel {}')).status, 'error')
 })
+
+test('merged rule references preserve branch, tag and MR rule order', async () => {
+  const yaml = `
+job-had-references:
+  stage: build
+  script: echo ok
+  rules:
+    - - if: "$CI_COMMIT_BRANCH"
+      - if: "$CI_COMMIT_TAG"
+        when: manual
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+`
+  for (const [event, number, when] of [
+    [branch, 1, 'on_success'],
+    [tag, 2, 'manual'],
+    [mr, 3, 'on_success'],
+  ]) {
+    const result = await render(yaml, event)
+    assert.deepEqual(result.errors, [])
+    assert.equal(result.jobs[0].decision.matchedRule, number)
+    assert.equal(result.jobs[0].when, when)
+  }
+})
+
+test('deeply nested inherited and workflow rules flatten without changing arrays in rules', async () => {
+  const result = await render(
+    {
+      workflow: { rules: [[[{ if: '$CI_COMMIT_TAG' }]], [[{ if: '$CI_COMMIT_BRANCH' }]]] },
+      '.base': {
+        ...job,
+        rules: [
+          [{ if: '$SKIP', when: 'never' }, [[[{ changes: ['src/**', 'lib/*'], needs: ['compile'] }]]]],
+          { when: 'never' },
+        ],
+      },
+      compile: { ...job, stage: 'build' },
+      verify: { extends: '.base' },
+    },
+    { ...branch, changedFiles: ['lib/test.rb'] },
+  )
+  assert.deepEqual(result.errors, [])
+  assert.equal(result.workflow.matchedRule, 2)
+  assert.equal(result.jobs[1].decision.matchedRule, 2)
+  assert.deepEqual(result.jobs[1].decision.conditions.changes, ['src/**', 'lib/*'])
+  assert.deepEqual(result.jobs[1].needs, ['compile'])
+})
+
+test('normalizing nested lists still rejects malformed rule values', async () => {
+  for (const rules of [[[[42]]], { when: 'always' }, [[]]]) {
+    const result = await render({ invalid: { ...job, rules } })
+    assert.equal(result.status, 'error')
+    assert.match(result.errors[0], /^invalid: /)
+  }
+})

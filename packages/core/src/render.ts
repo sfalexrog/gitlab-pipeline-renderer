@@ -96,9 +96,11 @@ function select(
     return { decision: { reason }, when: 'never', attributes: {} }
   }
   if (config.only || config.except) throw new Error('Cannot combine rules with only/except')
-  if (!Array.isArray(config.rules) || config.rules.length === 0)
-    throw new Error('Expected a non-empty rules array')
-  const rules = config.rules.map(rule)
+  // Gitlab::Ci::Config::Entry::Rules#value flattens nested !reference
+  // expansions. Only descend through arrays, never into a rule's attributes.
+  const flat = Array.isArray(config.rules) ? config.rules.flat(Infinity) : []
+  if (!flat.length) throw new Error('Expected a non-empty rules array')
+  const rules = flat.map(rule)
   const result = call<{ matchedRule: number | null; when: string }>({
     op: 'rules',
     defaultWhen,

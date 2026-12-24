@@ -69,6 +69,10 @@ const result = preview({ yaml, source: 'push', branch: 'main' })
 
 A VS Code extension can also read the packaged asset with its filesystem API and compile the bytes. Test the host's content security policy before deployment. The Emscripten bindings in re2-wasm use dynamic function construction, which some web extension hosts disallow.
 
+## Nested rules in merged YAML
+
+The renderer flattens nested job and workflow rules in order after inheritance, following [GitLab’s Rules#value](https://gitlab.com/gitlab-org/gitlab/-/blob/d0187d3a45791e1e0f85670a375b1ef54250ad9e/lib/gitlab/ci/config/entry/rules.rb#L15-17) and its [nested rule specs](https://gitlab.com/gitlab-org/gitlab/-/blob/d0187d3a45791e1e0f85670a375b1ef54250ad9e/spec/lib/gitlab/ci/config/entry/rules_spec.rb#L109-138). A resolved reference can therefore contribute several consecutive rule numbers. Arrays within individual rule attributes stay intact. Resolve raw `!reference` tags before supplying the document.
+
 ## Fidelity and scope
 
 The build embeds GitLab’s [expression lexer](https://gitlab.com/gitlab-org/gitlab/-/tree/d0187d3a45791e1e0f85670a375b1ef54250ad9e/gems/gitlab-ci-config), parser, statement, first-match rules evaluator and DAG checker from the pinned source. TypeScript supplies event variables, job expansion, rule effects, stage ordering and needs resolution. A small Ruby adapter supplies missing helper methods and file predicates. `Gitlab::UntrustedRegexp` delegates compilation and matching to Google RE2 via the JavaScript Wasm bindings. Unsupported RE2 literal syntax produces an error.
