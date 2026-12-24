@@ -1,0 +1,12 @@
+.base:
+  image: alpine:3.21
+  variables:
+    MODE: fast
+    REPORT: short
+  script:
+    - echo inherited
+
+verify:
+  extends: .base
+  variables:
+    MODE: thorough

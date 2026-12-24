@@ -1,0 +1,32 @@
+include:
+  - local: /base.yml
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH =~ /^feature\//'
+
+stages: [test, deploy]
+
+verify:
+  script:
+    - echo "$MODE $REPORT"
+  rules:
+    - when: on_success
+
+review:
+  stage: deploy
+  needs: [verify]
+  script: echo review
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+publish:
+  stage: deploy
+  needs: [verify]
+  script: echo publish
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: manual
+      allow_failure: false
