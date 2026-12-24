@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import {
   EditorView,
   keymap,
@@ -12,7 +12,9 @@ import { history, historyKeymap, defaultKeymap, indentWithTab } from '@codemirro
 import { syntaxHighlighting, HighlightStyle } from '@codemirror/language'
 import { yaml } from '@codemirror/lang-yaml'
 import { tags } from '@lezer/highlight'
-import { Check, Copy, FileCode2, Maximize2, Minimize2 } from '@lucide/vue'
+import { findMatches } from './model'
+import { searchHighlights, showMatches } from './search'
+import { Check, Copy, FileCode2, Maximize2, Minimize2, Search, ChevronUp, ChevronDown, X } from '@lucide/vue'
 const text = defineModel<string>({ required: true })
 defineProps<{ expanded: boolean; filename: string }>()
 defineEmits<{ expand: [] }>()
@@ -29,11 +31,13 @@ const highlight = HighlightStyle.define([
   { tag: tags.punctuation, color: '#657289' },
 ])
 onMounted(() => {
+  window.addEventListener('keydown', shortcut)
   view = new EditorView({
     parent: root.value,
     doc: text.value,
     extensions: [
       yaml(),
+      searchHighlights,
       lineNumbers(),
       history(),
       keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
@@ -59,7 +63,61 @@ watch(text, (value) => {
       selection: { anchor: 0 },
     })
 })
-onBeforeUnmount(() => view.destroy())
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', shortcut)
+  view.destroy()
+})
+
+const searching = ref(false)
+const searchInput = ref<HTMLInputElement>()
+const query = ref('')
+const matches = computed(() => (searching.value ? findMatches(text.value, query.value) : []))
+const current = ref(0)
+
+function shortcut(event: KeyboardEvent) {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'f' || event.altKey || event.shiftKey)
+    return
+  if (
+    event.defaultPrevented ||
+    !root.value?.getClientRects().length ||
+    document.querySelector('[role="dialog"]')
+  )
+    return
+  event.preventDefault()
+  openSearch()
+}
+async function openSearch() {
+  const selection = view.state.selection.main
+  if (view.hasFocus && !selection.empty) {
+    const selected = view.state.sliceDoc(selection.from, selection.to)
+    if (!selected.includes('\n')) query.value = selected
+  }
+  searching.value = true
+  await nextTick()
+  searchInput.value?.focus()
+  searchInput.value?.select()
+}
+function closeSearch() {
+  searching.value = false
+  view.focus()
+}
+function navigate(delta: number) {
+  const count = matches.value.length
+  if (!count) return
+  current.value = (current.value + delta + count) % count
+  showMatches(view, matches.value, query.value.length, current.value, true)
+}
+watch(
+  matches,
+  (hits) => {
+    // Editing YAML must not pull the viewport away from the typing cursor.
+    const scroll = searching.value && !view.hasFocus
+    const start = hits.findIndex((pos) => pos >= view.state.selection.main.from)
+    current.value = start < 0 ? 0 : start
+    showMatches(view, hits, query.value.length, current.value, scroll)
+  },
+  { flush: 'post' },
+)
 function jump(pos: number, focus = true) {
   view.dispatch({
     selection: { anchor: pos },
@@ -89,6 +147,15 @@ async function copy() {
       <h2 class="truncate">{{ filename }}</h2>
       <span class="badge">YAML</span>
       <div class="ml-auto flex gap-1">
+        <button
+          class="icon"
+          title="Find in YAML (Ctrl/⌘ F)"
+          aria-label="Find in YAML"
+          :aria-expanded="searching"
+          @click="openSearch"
+        >
+          <Search />
+        </button>
         <button class="icon" title="Copy YAML" aria-label="Copy YAML" @click="copy">
           <Check v-if="copied" /><Copy v-else />
         </button>
@@ -102,6 +169,40 @@ async function copy() {
         </button>
       </div>
     </header>
+    <div v-if="searching" class="yaml-search" role="search" @keydown.esc.stop.prevent="closeSearch">
+      <input
+        ref="searchInput"
+        v-model="query"
+        aria-label="Search YAML"
+        placeholder="Find in YAML"
+        spellcheck="false"
+        @keydown.enter.prevent="navigate($event.shiftKey ? -1 : 1)"
+      />
+      <span aria-live="polite">{{
+        matches.length ? current + 1 + ' / ' + matches.length : query ? 'No matches' : ''
+      }}</span>
+      <button
+        class="icon"
+        title="Previous match (Shift+Enter)"
+        aria-label="Previous match"
+        :disabled="!matches.length"
+        @click="navigate(-1)"
+      >
+        <ChevronUp />
+      </button>
+      <button
+        class="icon"
+        title="Next match (Enter)"
+        aria-label="Next match"
+        :disabled="!matches.length"
+        @click="navigate(1)"
+      >
+        <ChevronDown />
+      </button>
+      <button class="icon" title="Close search (Esc)" aria-label="Close search" @click="closeSearch">
+        <X />
+      </button>
+    </div>
     <div class="flex-1 min-h-0 overflow-hidden" ref="root"></div>
     <footer class="editor-foot flex gap-4 items-center">
       <span>{{ text.split('\n').length }} lines</span

@@ -26,7 +26,7 @@ import type { PipelineResult, PipelineSource, Decision } from '@gitlab-ci-yaml-m
 import YamlEditor from './YamlEditor.vue'
 import CaseDialog from './CaseDialog.vue'
 import PipelineGraph from './PipelineGraph.vue'
-import { definitions, jobPosition, examples, type Scenario } from './model'
+import { definitions, jobPosition, errorParts, examples, type Scenario } from './model'
 import sample from './example.yml?raw'
 
 const text = ref(sample),
@@ -79,6 +79,7 @@ const decision = computed(
   () => job.value?.decision ?? result.value?.excluded.find((j) => j.name === selected.value)?.decision,
 )
 const message = computed(() => error.value || result.value?.errors.join('\n'))
+const diagnostic = computed(() => errorParts(message.value ?? '', index.value))
 function explanation(d: Decision) {
   switch (d.reason) {
     case 'matched':
@@ -126,7 +127,7 @@ worker.onmessage = ({ data }) => {
   result.value = data.result
   const jobs = result.value?.jobs ?? []
   if (!jobs.some((j) => j.name === selected.value)) selected.value = jobs[0]?.name ?? ''
-  if (selected.value && !expanded.value && !document.activeElement?.closest('.cm-editor'))
+  if (selected.value && !expanded.value && !document.activeElement?.closest('.cm-editor, .yaml-search'))
     select(selected.value, false)
 }
 worker.onerror = () => {
@@ -268,7 +269,17 @@ function reset() {
           </div>
           <div v-if="message" class="placeholder" role="alert">
             <AlertCircle class="text-red-600" /><strong>Preview unavailable</strong>
-            <pre>{{ message }}</pre>
+            <div class="diagnostic">
+              <template v-for="(part, i) in diagnostic" :key="i">
+                <button
+                  v-if="part.job"
+                  class="error-job"
+                  :title="'Go to ' + part.job"
+                  @click="select(part.job)"
+                >{{ part.text }}</button>
+                <template v-else>{{ part.text }}</template>
+              </template>
+            </div>
           </div>
           <PipelineGraph
             v-else-if="result?.status === 'created'"

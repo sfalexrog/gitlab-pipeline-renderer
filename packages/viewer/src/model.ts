@@ -41,3 +41,54 @@ export function jobPosition(index: Map<string, number>, name: string) {
   )
   return index.get(parents.sort((a, b) => b.length - a.length)[0])
 }
+
+// Use literal matches and original UTF-16 offsets, as expected by CodeMirror.
+export function findMatches(text: string, query: string): number[] {
+  if (!query) return []
+  const literal = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return Array.from(text.matchAll(new RegExp(literal, 'giu')), (hit) => hit.index)
+}
+
+const reserved = new Set([
+  'stages',
+  'types',
+  'default',
+  'workflow',
+  'variables',
+  'image',
+  'services',
+  'cache',
+  'before_script',
+  'after_script',
+  'spec',
+  'include',
+])
+
+export type ErrorPart = { text: string; job?: string }
+
+// Only link names with a definition. Do not turn "build" into a link inside
+// "build-image", or interpret YAML keys as HTML or regular expressions.
+export function errorParts(message: string, index: Map<string, number>): ErrorPart[] {
+  const spans: { start: number; end: number; name: string }[] = []
+  const inWord = (c: string) => /[\p{L}\p{N}_.\/-]/u.test(c)
+  for (const name of index.keys()) {
+    if (!name || reserved.has(name)) continue
+    let start = message.indexOf(name)
+    while (start >= 0) {
+      const end = start + name.length
+      if (!inWord(message[start - 1] ?? '') && !inWord(message[end] ?? '')) spans.push({ start, end, name })
+      start = message.indexOf(name, end)
+    }
+  }
+  spans.sort((a, b) => a.start - b.start || b.end - a.end)
+  const parts: ErrorPart[] = []
+  let cursor = 0
+  for (const { start, end, name } of spans) {
+    if (start < cursor) continue
+    if (start > cursor) parts.push({ text: message.slice(cursor, start) })
+    parts.push({ text: name, job: name })
+    cursor = end
+  }
+  if (cursor < message.length) parts.push({ text: message.slice(cursor) })
+  return parts
+}

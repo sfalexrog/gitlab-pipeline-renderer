@@ -20,6 +20,12 @@ Open the localhost link printed by Vite. The dev and production commands build c
 3. Select a job to see its timing, needs, and rule decision. The cursor jumps to the job key in the supplied YAML. Expanded jobs share their parent definition. **Excluded** also links to omitted jobs.
 4. Solid lines show explicit dependencies. Dashed lines indicate stage ordering. Jobs with explicit empty needs have no incoming lines.
 
+## Find definitions
+
+Press **Ctrl+F** or **⌘F** with the editor visible, or click its magnifying glass. Search is literal and case-insensitive. **Enter** and **Shift+Enter** move between highlighted matches and wrap around. **Escape** closes the search bar.
+
+When a preview error names a job defined in the YAML, click the underlined name to jump to its definition.
+
 ## Verify and build
 
 ```sh
