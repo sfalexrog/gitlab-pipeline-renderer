@@ -4,6 +4,8 @@ A useful preview has two outputs. **Merged YAML** explains which definitions won
 
 - [YAML expansion and line origins](merging.md) traces the merge and proposes a source map.
 - [Pipeline creation and simulation](pipelines.md) traces job selection, dependencies and the limits of CI Lint.
+- [TypeScript core package](../packages/core/README.md) includes the local renderer, event examples and packaging instructions.
+- [Runtime and interface](runtime.md) explains Ruby versions, dry runs, decision traces and the WebAssembly smoke test.
 - [Vendored pipeline source and specs](vendoring.md) covers the pinned snapshot, refresh script and local graph tests.
 
 The implementation links pin GitLab’s [public mirror at d7b9a617](https://github.com/gitlabhq/gitlabhq/commit/d7b9a6176ab4e279465ba3ee09922cde2b74de47). This is a source reading of that revision. Check the version, feature flags and policies of the target instance before treating results as equivalent.
