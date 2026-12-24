@@ -35,6 +35,7 @@ const isMR = computed(
 )
 const variables = ref(JSON.stringify(initial.variables ?? {}, null, 2))
 const inputs = ref(JSON.stringify(initial.inputs ?? {}, null, 2))
+const byRef = ref(JSON.stringify(initial.changedFilesByRef ?? {}, null, 2))
 const changed = ref(initial.changedFiles?.join('\n') ?? ''),
   existing = ref(initial.existingFiles?.join('\n') ?? '')
 const changedKnown = ref(initial.changedFiles !== undefined),
@@ -55,7 +56,7 @@ function event(): PipelineEvent {
     ? { source: source.value, branch: branch.value.trim() }
     : { source: source.value, tag: tag.value.trim() }
 }
-function dictionary(text: string, label: string) {
+function dictionary(text: string, label: 'Variables' | 'Inputs' | 'Changed files by ref') {
   let value
   try {
     value = JSON.parse(text.trim() || '{}')
@@ -65,6 +66,11 @@ function dictionary(text: string, label: string) {
   if (!value || Array.isArray(value) || typeof value !== 'object')
     throw Error(label + ' must be a JSON object.')
   for (const v of Object.values(value)) {
+    if (label === 'Changed files by ref') {
+      if (!Array.isArray(v) || v.some((path) => typeof path !== 'string'))
+        throw Error('Each comparison ref needs an array of file paths.')
+      continue
+    }
     if (typeof v !== 'string' && (label === 'Variables' || !['number', 'boolean'].includes(typeof v)))
       throw Error(label + ' has an invalid value.')
   }
@@ -97,6 +103,7 @@ function save() {
         variables: dictionary(variables.value, 'Variables'),
         inputs: dictionary(inputs.value, 'Inputs'),
         changedFiles: paths(changed.value, changedKnown.value),
+        changedFilesByRef: dictionary(byRef.value, 'Changed files by ref'),
         existingFiles: paths(existing.value, existingKnown.value),
       },
     })
@@ -187,6 +194,14 @@ function save() {
                 >
               </div>
             </div>
+            <label class="mb-4"
+              >Changed files by ref · JSON
+              <textarea v-model="byRef" spellcheck="false" />
+              <small
+                >Optional compare_to overrides, e.g. {"refs/heads/main": ["src/main.ts"]}. Other refs use
+                Changed files.</small
+              >
+            </label>
           </details>
           <p role="alert" class="text-red-700" v-if="error">{{ error }}</p>
           <div class="flex flex-wrap gap-2 mt-5">

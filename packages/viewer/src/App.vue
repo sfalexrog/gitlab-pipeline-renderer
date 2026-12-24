@@ -99,9 +99,13 @@ function explanation(d: Decision) {
 }
 function conditions(d: Decision) {
   const c = d.conditions
+  const changes = c?.changes
+  const paths = Array.isArray(changes) ? changes : changes && 'paths' in changes ? changes.paths : undefined
   return [
     c?.if,
-    c?.changes && 'changes: ' + c.changes.join(', '),
+    paths && 'changes: ' + paths.join(', '),
+    changes && 'regexp' in changes && 'changes:regexp: ' + changes.regexp,
+    changes && 'compare_to' in changes && 'compare_to: ' + changes.compare_to,
     c?.exists && 'exists: ' + c.exists.join(', '),
   ]
     .filter(Boolean)
